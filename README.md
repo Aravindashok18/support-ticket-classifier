@@ -5,6 +5,9 @@ issue category using keyword and rule-based logic — no ML training or
 external services required. Built to cut down manual ticket sorting time for
 support teams.
 
+**Live demo:** https://aravindashok18.github.io/support-ticket-classifier/
+(type a shopper's message and see which queue it lands in)
+
 ## What it does
 
 Given raw ticket text, the classifier scores it against a set of rules (one
@@ -46,15 +49,35 @@ print(result.confidence)    # 1.0
 print(result.is_urgent)     # True
 ```
 
+## Online store rules
+
+The default categories suit a software product. For a shop's support inbox, use
+the store rules. They cover order status and delivery, returns and exchanges,
+cancellations, payments and refunds, product questions, complaints and account
+access, and they recognise a few common Hinglish phrases ("order kab aayega").
+
+```bash
+python -m ticket_classifier.cli --rules store --text "I want to exchange it for size L"
+```
+
+```python
+from ticket_classifier import STORE_RULES, TicketClassifier
+
+TicketClassifier(rules=STORE_RULES).classify("Where is my order?").category
+# "Order Status & Delivery"
+```
+
 ## Project layout
 
 ```
 ticket_classifier/
   rules.py        Category definitions: keywords, regex patterns, urgency signals
+  store_rules.py  The same for an online store
   classifier.py    Scoring engine that turns rules + text into a ClassificationResult
   cli.py           Command-line interface (single text or CSV batch mode)
 tests/
   test_classifier.py
+  test_store_rules.py
 examples/
   sample_tickets.csv
   classified_output.csv
