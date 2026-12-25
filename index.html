@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support Ticket Classifier: live demo</title>
+<meta name="description" content="Type a customer message and see which support queue it belongs in, which words decided it, and whether it is urgent.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='11' width='26' height='11' fill='%23FFDD3C'/%3E%3Cpath d='M7 17h18' stroke='%2316264C' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  @font-face { font-family: "Atkinson Hyperlegible"; font-weight: 400; font-display: swap; src: url("fonts/atkinson-400.woff2") format("woff2"); }
+  @font-face { font-family: "Atkinson Hyperlegible"; font-weight: 700; font-display: swap; src: url("fonts/atkinson-700.woff2") format("woff2"); }
+  :root {
+    --ink: #16264c;        /* blue-black pen */
+    --ink-soft: #4d5a7a;
+    --paper: #ffffff;
+    --desk: #edf1f7;
+    --rule: #c9d3e3;
+    --marker: #ffdd3c;     /* highlighter: the one loud colour */
+    --marker-mid: #ffe974;
+    --marker-light: #fff3b0;
+    --urgent: #b3201b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 400 1.0625rem/1.5 "Atkinson Hyperlegible", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  }
+  .wrap { max-width: 45rem; margin-inline: auto; padding-inline: 1.25rem; }
+  header { padding-block: 2.25rem 1.5rem; }
+  h1 { margin: 0 0 .5rem; font-size: clamp(1.75rem, 6vw, 2.5rem); line-height: 1.12; letter-spacing: -.015em; text-wrap: balance; }
+  h2 { margin: 0 0 .375rem; font-size: 1.375rem; line-height: 1.25; }
+  p { margin: 0 0 1rem; max-width: 40rem; }
+  .lead { color: var(--ink-soft); margin: 0; }
+  a { color: var(--ink); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  a:hover { background: var(--marker-light); }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+  .try { background: var(--desk); padding-block: 1.5rem 2rem; }
+  label { display: block; font-weight: 700; margin-bottom: .5rem; }
+  textarea {
+    display: block; width: 100%; min-height: 6.25rem; resize: vertical; padding: .875rem 1rem;
+    font: inherit; font-size: 1.125rem; color: inherit; background: var(--paper);
+    border: 2px solid var(--ink); border-radius: 4px;
+  }
+  .samples { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0 0; padding: 0; list-style: none; }
+  .samples button {
+    font: inherit; font-size: 1rem; color: inherit; background: var(--paper); min-height: 44px;
+    border: 1px solid var(--rule); border-radius: 4px; padding: .375rem .75rem; cursor: pointer;
+  }
+  .samples button:hover { border-color: var(--ink); }
+  .samples button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+
+  .result { margin-top: 1.75rem; }
+  .queue { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin: 0 0 .75rem; }
+  .queue strong { font-size: clamp(1.625rem, 6.5vw, 2.25rem); line-height: 1.15; letter-spacing: -.01em; }
+  .urgent { color: var(--urgent); font-weight: 700; white-space: nowrap; }
+  .urgent::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .4em; background: currentColor; clip-path: polygon(0 0, 100% 35%, 25% 70%, 25% 100%, 0 100%); }
+  .seen { font-size: 1.1875rem; line-height: 1.75; margin: 0 0 1.25rem; overflow-wrap: anywhere; }
+  mark { color: inherit; padding: .08em .12em; margin: 0 -.12em; border-radius: 2px; background: var(--marker-light); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  mark.w2 { background: var(--marker-mid); }
+  mark.w3 { background: var(--marker); }
+
+  .scores { margin: 0; padding: 0; list-style: none; max-width: 34rem; }
+  .scores li { display: grid; grid-template-columns: minmax(0, 12.5rem) 1fr 5rem; gap: .75rem; align-items: center; padding: .25rem 0; }
+  .scores .bar { height: .75rem; background: var(--ink-soft); min-width: 3px; }
+  .scores li:first-child .bar { background: var(--ink); }
+  .scores li:first-child { font-weight: 700; }
+  .scores .n { text-align: right; font-variant-numeric: tabular-nums; }
+  .note { color: var(--ink-soft); margin: .75rem 0 0; }
+
+  .inbox, .how { padding-block: 2.5rem 0; }
+  .inbox ol { list-style: none; margin: 1.25rem 0 0; padding: 0; border-top: 2px solid var(--ink); }
+  .inbox li { display: grid; grid-template-columns: 1fr 12.5rem; gap: .125rem 1.5rem; padding: .75rem 0; border-bottom: 1px solid var(--rule); }
+  .inbox .where { font-weight: 700; }
+  .inbox .where .urgent { display: block; font-size: .9375rem; }
+  .how { padding-bottom: 3rem; }
+  .how h2 { margin-bottom: .75rem; }
+  footer { border-top: 1px solid var(--rule); padding-block: 1.25rem 2.5rem; color: var(--ink-soft); }
+
+  @media (max-width: 34rem) {
+    .scores li { grid-template-columns: 1fr 5rem; gap: .125rem .75rem; }
+    .scores .bar-cell { grid-column: 1 / -1; grid-row: 2; }
+    .inbox li { grid-template-columns: 1fr; }
+    .inbox .where .urgent { display: inline; margin-left: .75rem; font-size: 1rem; }
+  }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <h1>Support Ticket Classifier</h1>
+  <p class="lead">Type a message the way a shopper would. It picks the right support queue, marks the words that decided it, and flags urgent ones.</p>
+</header>
+
+<main>
+  <section class="try" aria-label="Try the classifier">
+    <div class="wrap">
+      <label for="msg">Customer message</label>
+      <textarea id="msg" maxlength="1000" spellcheck="false"></textarea>
+      <ul class="samples" id="samples" aria-label="Sample messages"></ul>
+      <div class="result" id="result" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="inbox wrap">
+    <h2>The same rules on a small inbox</h2>
+    <p id="inbox-summary"></p>
+    <ol id="inbox"></ol>
+  </section>
+
+  <section class="how wrap">
+    <h2>How it decides</h2>
+    <p>Each queue has a list of words and phrases, and each one carries a weight. “Wrong size” counts for more than “colour”. The weights that match are added up, and the queue with the highest total wins. Confidence is that queue’s share of all the points.</p>
+    <p>It matches words, not meaning, so sarcasm and unusual spellings can fool it. Anything it doesn’t recognise goes to General Inquiry for a person to read.</p>
+    <p>This page runs the store rules in JavaScript so that it opens instantly. The <a href="https://github.com/Aravindashok18/support-ticket-classifier">Python code, tests and setup guide are on GitHub</a>.</p>
+  </section>
+</main>
+
+<footer class="wrap">Built by <a href="https://github.com/Aravindashok18">Aravind Ashok</a>. The messages on this page are made up.</footer>
+
+<script>
+var RULES = [{"category": "Order Cancellation", "keywords": [["cancel", 2.0], ["cancellation", 1.5], ["ordered by mistake", 2.5], ["cancel karna", 1.5], ["cancel kar do", 1.5]], "patterns": ["cancel\\s+(my\\s+|this\\s+|the\\s+)?order"], "urgency": []}, {"category": "Returns & Exchanges", "keywords": [["return", 2.0], ["exchange", 2.5], ["replace", 2.0], ["wrong size", 2.5], ["wrong item", 2.5], ["wrong product", 2.5], ["too small", 2.0], ["too big", 2.0], ["too tight", 2.0], ["too loose", 2.0], ["doesn't fit", 2.0], ["does not fit", 2.0], ["didn't fit", 2.0], ["different from the photo", 2.0], ["not as shown", 2.0], ["damaged", 2.0], ["defective", 2.0], ["torn", 2.0], ["stain", 1.5], ["faded", 2.5], ["chota hai", 2.0], ["chhota hai", 2.0], ["bada hai", 2.0], ["kharab", 1.5]], "patterns": ["(damaged|defective|torn|wrong).{0,60}(refund|replace|exchange|return)"], "urgency": ["damaged", "defective", "torn", "wrong item", "wrong product"]}, {"category": "Order Status & Delivery", "keywords": [["shipping", 2.0], ["delivery", 2.0], ["package", 1.5], ["shipment", 1.5], ["tracking", 1.5], ["delayed", 1.5], ["delivered", 1.0], ["courier", 1.5], ["lost package", 2.5], ["wrong address", 2.0], ["damaged", 1.5], ["return label", 1.5], ["arrive", 1.0], ["shipped", 1.0], ["where is my", 2.5], ["order status", 2.5], ["not received", 2.0], ["haven't received", 2.0], ["have not received", 2.0], ["not delivered", 2.0], ["hasn't arrived", 2.0], ["dispatch", 1.5], ["missing", 2.0], ["parcel", 1.5], ["still waiting", 1.5], ["no update", 1.5], ["change my address", 2.5], ["do you ship", 2.5], ["kab aayega", 2.5], ["kab ayega", 2.5], ["kab milega", 2.0], ["kahan hai", 2.0], ["kaha hai", 2.0]], "patterns": ["tracking\\s*#?\\s*\\w{6,}", "order\\s*#?\\d+", "\\blate\\b"], "urgency": ["damaged", "lost package"]}, {"category": "Payment & Refund", "keywords": [["invoice", 2.0], ["billing", 2.0], ["charge", 1.5], ["charged", 1.5], ["refund", 2.0], ["payment", 1.5], ["subscription", 1.5], ["credit card", 2.0], ["overcharged", 2.5], ["receipt", 1.5], ["price", 1.0], ["renewal", 1.5], ["auto-renew", 1.5], ["double charged", 2.5], ["cancel subscription", 2.0], ["paid twice", 2.5], ["charged twice", 2.5], ["money back", 2.5], ["deducted", 2.0], ["coupon", 2.0], ["upi", 1.5], ["paise wapas", 2.5], ["paisa wapas", 2.5]], "patterns": ["\\$\\d+(\\.\\d{2})?", "invoice\\s*#?\\d+", "(₹|\\brs\\.?)\\s*\\d+"], "urgency": ["charged twice", "deducted", "double charged", "overcharged", "paid twice", "unauthorized charge"]}, {"category": "Product Question", "keywords": [["do you have", 2.0], ["in stock", 2.0], ["out of stock", 2.0], ["available", 1.5], ["size chart", 2.5], ["fabric", 1.5], ["colour", 1.0], ["color", 1.0], ["cash on delivery", 2.5], ["wash", 1.0]], "patterns": ["\\bcod\\b"], "urgency": []}, {"category": "Complaint", "keywords": [["complaint", 2.5], ["disappointed", 2.0], ["unacceptable", 2.5], ["terrible", 2.0], ["worst", 2.0], ["frustrated", 1.5], ["angry", 1.5], ["poor service", 2.0], ["unhappy", 1.5], ["never again", 2.0], ["rude", 1.5], ["waste of time", 2.0], ["manager", 2.5], ["escalate", 2.5], ["consumer court", 3.0], ["no reply", 1.5]], "patterns": [], "urgency": ["angry", "consumer court", "escalate", "furious", "manager", "unacceptable"]}, {"category": "Account Access", "keywords": [["login", 2.0], ["log in", 2.0], ["password", 2.0], ["reset password", 2.5], ["locked out", 2.5], ["can't access", 2.0], ["cannot access", 2.0], ["two-factor", 1.5], ["2fa", 1.5], ["verification code", 1.5], ["account locked", 2.5], ["sign in", 1.5], ["authentication", 1.5], ["forgot password", 2.0], ["username", 1.0]], "patterns": ["can'?t\\s+log\\s?in", "locked\\s+out"], "urgency": ["account locked", "can't access", "cannot access", "locked out"]}, {"category": "General Inquiry", "keywords": [["question", 1.0], ["how do i", 1.5], ["how to", 1.0], ["information", 1.0], ["wondering", 1.0], ["just curious", 1.0], ["clarify", 1.0], ["documentation", 1.0], ["help", 0.5]], "patterns": [], "urgency": []}];
+// Same steps as TicketClassifier.classify() in ticket_classifier/classifier.py
+var ANY = "\\p{L}\\p{N}_";
+RULES.forEach(function (r) {
+  r.compiled = r.patterns.map(function (p) {
+    return new RegExp(p.replace(/\\d/g, "\\p{Nd}").replace(/\\w/g, "[" + ANY + "]")
+      .replace(/^\\b/, "(?<![" + ANY + "])").replace(/\|\\b/g, "|(?<![" + ANY + "])").replace(/\\b$/, "(?![" + ANY + "])"), "iu");
+  });
+});
+function classify(text) {
+  var lower = text.toLowerCase(), scores = [], best = null, urgent = false, total = 0;
+  RULES.forEach(function (r) {
+    var score = 0, hits = [];
+    r.keywords.forEach(function (kw) {
+      var word = kw[0], weight = kw[1], at = lower.indexOf(word), spans = [];
+      if (at < 0) return;
+      for (; at >= 0; at = lower.indexOf(word, at + word.length)) spans.push([at, at + word.length]);
+      score += weight; hits.push({ word: word, weight: weight, spans: spans });
+      if (r.urgency.indexOf(word) >= 0) urgent = true;
+    });
+    r.compiled.forEach(function (re, i) {
+      var m = re.exec(text);
+      if (!m) return;
+      score += 1.5; hits.push({ word: "pattern:" + r.patterns[i], weight: 1.5, spans: [[m.index, m.index + m[0].length]] });
+    });
+    if (score > 0) {
+      scores.push([r.category, score]); total += score;
+      if (!best || score > best.score) best = { category: r.category, score: score, hits: hits };
+    }
+  });
+  if (!best) return { category: "General Inquiry", confidence: 0, isUrgent: false, hits: [], scores: [] };
+  scores.sort(function (a, b) { return b[1] - a[1]; });
+  return { category: best.category, confidence: best.score / total, isUrgent: urgent, hits: best.hits, scores: scores };
+}
+
+</script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var SAMPLES = [
+    ["Damaged kurta", "My kurta came torn at the sleeve and I have a wedding on Friday. Please exchange it for size L."],
+    ["Late order", "Where is my order #58291? Tracking hasn't moved in 5 days."],
+    ["Charged twice", "I was charged twice for one dress. When will I get my refund?"],
+    ["Cancel it", "I ordered by mistake. Please cancel my order before it ships."],
+    ["In Hinglish", "Order kab aayega? 5 din ho gaye."],
+    ["Angry shopper", "Third time I'm writing. This is unacceptable, I want to speak to your manager."]
+  ];
+  var INBOX = [
+    "One item is missing from my parcel.",
+    "Do you have the blue one in XL?",
+    "Payment failed but the money was deducted.",
+    "Size chota hai, exchange karna hai.",
+    "Can I change my address before it ships?",
+    "You sent the wrong item. I ordered the green dress.",
+    "How do I return this dress?",
+    "I can't log in to see my order.",
+    "Is cash on delivery available in Chennai?",
+    "Very disappointed. No reply for 3 days.",
+    "Paise wapas kab milenge?",
+    "Thank you, the kurta is lovely!"
+  ];
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function marked(text, hits) {
+    var level = new Array(text.length).fill(0);
+    hits.forEach(function (h) {
+      var l = h.weight >= 2.5 ? 3 : h.weight >= 2 ? 2 : 1;
+      // a pattern that spans half a sentence is shown by the words at its ends, which are marked anyway
+      h.spans.filter(function (s) { return s[1] - s[0] <= 24; }).forEach(function (s) { for (var i = s[0]; i < s[1]; i++) level[i] = Math.max(level[i], l); });
+    });
+    var p = el("p", "seen"), i = 0;
+    while (i < text.length) {
+      var j = i; while (j < text.length && level[j] === level[i]) j++;
+      var part = text.slice(i, j);
+      p.appendChild(level[i] ? el("mark", "w" + level[i], part) : document.createTextNode(part));
+      i = j;
+    }
+    return p;
+  }
+  function show(text) {
+    var box = $("result"); box.textContent = "";
+    if (!text.trim()) { box.appendChild(el("p", "note", "Type a message, or tap a sample above.")); return; }
+    var r = classify(text), q = el("p", "queue");
+    q.appendChild(el("strong", "", r.category));
+    if (r.isUrgent) q.appendChild(el("span", "urgent", "Urgent"));
+    box.appendChild(q);
+    box.appendChild(marked(text, r.hits));
+    if (!r.scores.length) {
+      box.appendChild(el("p", "note", "No known words here, so it goes to a person to read."));
+      return;
+    }
+    var ul = el("ul", "scores"), top = r.scores[0][1];
+    r.scores.forEach(function (s) {
+      var li = el("li"), cell = el("span", "bar-cell"), bar = el("div", "bar");
+      bar.style.width = (100 * s[1] / top) + "%";
+      cell.appendChild(bar);
+      li.appendChild(el("span", "", s[0])); li.appendChild(cell); li.appendChild(el("span", "n", s[1] + " points"));
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    box.appendChild(el("p", "note", "Confidence: " + Math.round(r.confidence * 100) + "%"));
+  }
+  var msg = $("msg"), buttons = [];
+  SAMPLES.forEach(function (s) {
+    var li = el("li"), b = el("button", "", s[0]);
+    b.type = "button";
+    b.addEventListener("click", function () { msg.value = s[1]; press(b); show(s[1]); });
+    buttons.push(b); li.appendChild(b); $("samples").appendChild(li);
+  });
+  function press(on) { buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === on)); }); }
+  msg.addEventListener("input", function () { press(null); show(msg.value); });
+  buttons[0].click();
+
+  var rows = INBOX.map(function (t, i) { return { t: t, i: i, r: classify(t) }; });
+  var urgent = rows.filter(function (x) { return x.r.isUrgent; }).length;
+  rows.sort(function (a, b) { return (b.r.isUrgent - a.r.isUrgent) || (a.i - b.i); });
+  $("inbox-summary").textContent = INBOX.length + " messages from an imaginary clothing store, sorted by queue. The " + urgent + " urgent ones move to the top.";
+  rows.forEach(function (x) {
+    var li = el("li"), w = el("span", "where", x.r.category);
+    if (x.r.isUrgent) w.appendChild(el("span", "urgent", "Urgent"));
+    li.appendChild(el("span", "", x.t)); li.appendChild(w);
+    $("inbox").appendChild(li);
+  });
+})();
+</script>
+</body>
+</html>
